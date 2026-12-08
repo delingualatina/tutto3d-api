@@ -109,19 +109,27 @@ func scanProduct(row pgx.Row) (*models.Product, error) {
 	return &p, nil
 }
 
-func marshalJSONFields(p *models.Product) (galleryJSON, dimensionsJSON, specsJSON, finishesJSON []byte, err error) {
-	if galleryJSON, err = json.Marshal(p.GalleryImages); err != nil {
+func marshalJSONFields(p *models.Product) (galleryJSON, dimensionsJSON, specsJSON, finishesJSON string, err error) {
+	var b []byte
+	if b, err = json.Marshal(p.GalleryImages); err != nil {
 		return
 	}
-	if dimensionsJSON, err = json.Marshal(p.Dimensions); err != nil {
+	galleryJSON = string(b)
+
+	if b, err = json.Marshal(p.Dimensions); err != nil {
 		return
 	}
-	if specsJSON, err = json.Marshal(p.Specs); err != nil {
+	dimensionsJSON = string(b)
+
+	if b, err = json.Marshal(p.Specs); err != nil {
 		return
 	}
-	if finishesJSON, err = json.Marshal(p.Finishes); err != nil {
+	specsJSON = string(b)
+
+	if b, err = json.Marshal(p.Finishes); err != nil {
 		return
 	}
+	finishesJSON = string(b)
 	return
 }
 

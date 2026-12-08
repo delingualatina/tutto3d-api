@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -132,6 +133,7 @@ func (h *ProductHandler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
+		log.Printf("create product error: %v", err)
 		writeError(w, http.StatusInternalServerError, "failed to create product")
 		return
 	}
@@ -169,6 +171,7 @@ func (h *ProductHandler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
+		log.Printf("update product %q error: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "failed to update product")
 		return
 	}
