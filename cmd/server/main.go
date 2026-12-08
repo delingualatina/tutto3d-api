@@ -16,6 +16,7 @@ import (
 	"tutto3d-api/internal/handlers"
 	"tutto3d-api/internal/middleware"
 	"tutto3d-api/internal/repository"
+	"tutto3d-api/internal/storage"
 )
 
 func main() {
@@ -40,8 +41,19 @@ func main() {
 	repo := repository.NewPostgresProductRepo(pool)
 	productHandler := handlers.NewProductHandler(repo, cfg.AdminAPIKey)
 
+	storageClient := storage.NewSupabaseStorage(cfg.SupabaseURL, cfg.SupabaseServiceKey, cfg.SupabaseStorageBucket)
+	if storageClient.IsConfigured() {
+		if err := storageClient.EnsureBucket(ctx); err != nil {
+			log.Printf("warning: could not verify Supabase Storage bucket %q: %v", storageClient.Bucket(), err)
+		} else {
+			log.Printf("supabase storage bucket %q ready", storageClient.Bucket())
+		}
+	}
+	storageHandler := handlers.NewStorageHandler(storageClient, cfg.AdminAPIKey)
+
 	mux := http.NewServeMux()
 	productHandler.RegisterRoutes(mux)
+	storageHandler.RegisterRoutes(mux)
 
 	var handler http.Handler = mux
 	handler = middleware.CORS(cfg.AllowedOrigins)(handler)

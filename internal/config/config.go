@@ -6,11 +6,14 @@ import (
 )
 
 type Config struct {
-	Port           string
-	DatabaseURL    string
-	AdminAPIKey    string
-	AllowedOrigins []string
-	AutoMigrate    bool
+	Port                  string
+	DatabaseURL           string
+	AdminAPIKey           string
+	AllowedOrigins        []string
+	AutoMigrate           bool
+	SupabaseURL           string
+	SupabaseServiceKey    string
+	SupabaseStorageBucket string
 }
 
 func Load() Config {
@@ -37,11 +40,19 @@ func Load() Config {
 		autoMigrate = false
 	}
 
+	bucket := strings.TrimSpace(os.Getenv("SUPABASE_STORAGE_BUCKET"))
+	if bucket == "" {
+		bucket = "products"
+	}
+
 	return Config{
-		Port:           port,
-		DatabaseURL:    strings.TrimSpace(os.Getenv("DATABASE_URL")),
-		AdminAPIKey:    strings.TrimSpace(os.Getenv("ADMIN_API_KEY")),
-		AllowedOrigins: origins,
-		AutoMigrate:    autoMigrate,
+		Port:                  port,
+		DatabaseURL:           strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		AdminAPIKey:           strings.TrimSpace(os.Getenv("ADMIN_API_KEY")),
+		AllowedOrigins:        origins,
+		AutoMigrate:           autoMigrate,
+		SupabaseURL:           strings.TrimRight(strings.TrimSpace(os.Getenv("SUPABASE_URL")), "/"),
+		SupabaseServiceKey:    strings.TrimSpace(os.Getenv("SUPABASE_SERVICE_ROLE_KEY")),
+		SupabaseStorageBucket: bucket,
 	}
 }
