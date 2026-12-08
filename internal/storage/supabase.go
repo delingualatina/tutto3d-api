@@ -194,24 +194,50 @@ func (s *SupabaseStorage) UploadFile(ctx context.Context, originalName, contentT
 	fileName := sanitizeFilename(originalName)
 	endpoint := fmt.Sprintf("%s/storage/v1/object/%s/%s", s.baseURL, url.PathEscape(s.bucket), url.PathEscape(fileName))
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(data))
-	if err != nil {
-		return nil, err
+	doUpload := func() (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(data))
+		if err != nil {
+			return nil, err
+		}
+		s.setAuthHeaders(req)
+		req.Header.Set("Content-Type", contentType)
+		req.Header.Set("x-upsert", "true")
+		return s.httpClient.Do(req)
 	}
-	s.setAuthHeaders(req)
-	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("x-upsert", "true")
 
-	resp, err := s.httpClient.Do(req)
+	resp, err := doUpload()
 	if err != nil {
 		return nil, fmt.Errorf("upload to supabase: %w", err)
 	}
-	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		resp.Body.Close()
+
+		// If the bucket was not created yet, try creating it once and retry the upload.
+		if resp.StatusCode == http.StatusNotFound || strings.Contains(strings.ToLower(string(body)), "bucket not found") {
+			if ensureErr := s.EnsureBucket(ctx); ensureErr == nil {
+				retryResp, retryErr := doUpload()
+				if retryErr == nil {
+					defer retryResp.Body.Close()
+					if retryResp.StatusCode == http.StatusOK || retryResp.StatusCode == http.StatusCreated {
+						return &StorageFile{
+							Name:      fileName,
+							URL:       s.PublicURL(fileName),
+							Size:      int64(len(data)),
+							MimeType:  contentType,
+							UpdatedAt: time.Now().UTC().Format(time.RFC3339),
+						}, nil
+					}
+					retryBody, _ := io.ReadAll(io.LimitReader(retryResp.Body, 4096))
+					return nil, fmt.Errorf("supabase upload error (%d): %s", retryResp.StatusCode, strings.TrimSpace(string(retryBody)))
+				}
+			}
+		}
+
 		return nil, fmt.Errorf("supabase upload error (%d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
+	resp.Body.Close()
 
 	return &StorageFile{
 		Name:      fileName,
