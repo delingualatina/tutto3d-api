@@ -222,7 +222,7 @@ func (r *PostgresProductRepo) Create(ctx context.Context, p *models.Product) (*m
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9, $10,
-			$11, $12, $13, $14, $15,
+			$11, $12::jsonb, $13::jsonb, $14::jsonb, $15::jsonb,
 			$16, $17, $18, $19, $20, $21, $22
 		)
 		RETURNING ` + productColumns
@@ -270,10 +270,10 @@ func (r *PostgresProductRepo) Update(ctx context.Context, id string, p *models.P
 			currency = $9,
 			installments_text = $10,
 			image = $11,
-			gallery_images = $12,
-			dimensions = $13,
-			specs = $14,
-			finishes = $15,
+			gallery_images = $12::jsonb,
+			dimensions = $13::jsonb,
+			specs = $14::jsonb,
+			finishes = $15::jsonb,
 			stock_status = $16,
 			stock_text = $17,
 			featured = $18,
@@ -333,7 +333,7 @@ func (r *PostgresProductRepo) Upsert(ctx context.Context, p *models.Product) (*m
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9, $10,
-			$11, $12, $13, $14, $15,
+			$11, $12::jsonb, $13::jsonb, $14::jsonb, $15::jsonb,
 			$16, $17, $18, $19, $20
 		)
 		ON CONFLICT (id) DO UPDATE SET

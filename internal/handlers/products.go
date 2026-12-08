@@ -134,7 +134,7 @@ func (h *ProductHandler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		log.Printf("create product error: %v", err)
-		writeError(w, http.StatusInternalServerError, "failed to create product")
+		writeError(w, http.StatusInternalServerError, "failed to create product: "+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusCreated, created)
@@ -172,7 +172,7 @@ func (h *ProductHandler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		log.Printf("update product %q error: %v", id, err)
-		writeError(w, http.StatusInternalServerError, "failed to update product")
+		writeError(w, http.StatusInternalServerError, "failed to update product: "+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
