@@ -68,6 +68,35 @@ func (m *mockRepo) Upsert(ctx context.Context, p *models.Product) (*models.Produ
 	return &cp, nil
 }
 
+func (m *mockRepo) SetHero(ctx context.Context, id string) (*models.Product, error) {
+	target, exists := m.items[id]
+	if !exists {
+		return nil, repository.ErrNotFound
+	}
+	for k, v := range m.items {
+		v.IsHero = false
+		m.items[k] = v
+	}
+	target.IsHero = true
+	m.items[id] = target
+	cp := target
+	return &cp, nil
+}
+
+func (m *mockRepo) TogglePause(ctx context.Context, id string) (*models.Product, error) {
+	target, exists := m.items[id]
+	if !exists {
+		return nil, repository.ErrNotFound
+	}
+	target.IsPaused = !target.IsPaused
+	if target.IsPaused {
+		target.IsHero = false
+	}
+	m.items[id] = target
+	cp := target
+	return &cp, nil
+}
+
 func (m *mockRepo) Delete(ctx context.Context, id string) error {
 	if _, exists := m.items[id]; !exists {
 		return repository.ErrNotFound

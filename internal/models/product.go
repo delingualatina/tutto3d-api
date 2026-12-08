@@ -52,6 +52,8 @@ type Product struct {
 	StockStatus      string           `json:"stockStatus"`
 	StockText        string           `json:"stockText"`
 	Featured         bool             `json:"featured"`
+	IsHero           bool             `json:"isHero"`
+	IsPaused         bool             `json:"isPaused"`
 	Rating           float64          `json:"rating"`
 	ReviewsCount     int              `json:"reviewsCount"`
 	CreatedAt        *time.Time       `json:"createdAt,omitempty"`

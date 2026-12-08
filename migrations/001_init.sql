@@ -20,11 +20,16 @@ CREATE TABLE IF NOT EXISTS products (
     stock_status      TEXT NOT NULL DEFAULT 'in_stock' CHECK (stock_status IN ('in_stock', 'made_to_order')),
     stock_text        TEXT NOT NULL DEFAULT '',
     featured          BOOLEAN NOT NULL DEFAULT FALSE,
+    is_hero           BOOLEAN NOT NULL DEFAULT FALSE,
+    is_paused         BOOLEAN NOT NULL DEFAULT FALSE,
     rating            DOUBLE PRECISION NOT NULL DEFAULT 5.0,
     reviews_count     INTEGER NOT NULL DEFAULT 0,
     created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS is_hero BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS is_paused BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE INDEX IF NOT EXISTS idx_products_category ON products (category);
 CREATE INDEX IF NOT EXISTS idx_products_featured ON products (featured);

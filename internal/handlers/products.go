@@ -32,6 +32,8 @@ func (h *ProductHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/products/{id}", h.GetProduct)
 	mux.HandleFunc("POST /api/products", middleware.RequireAdminKey(h.adminAPIKey, h.CreateProduct))
 	mux.HandleFunc("PUT /api/products/{id}", middleware.RequireAdminKey(h.adminAPIKey, h.UpdateProduct))
+	mux.HandleFunc("POST /api/products/{id}/set-hero", middleware.RequireAdminKey(h.adminAPIKey, h.SetHeroProduct))
+	mux.HandleFunc("POST /api/products/{id}/toggle-pause", middleware.RequireAdminKey(h.adminAPIKey, h.TogglePauseProduct))
 	mux.HandleFunc("DELETE /api/products/{id}", middleware.RequireAdminKey(h.adminAPIKey, h.DeleteProduct))
 }
 
@@ -66,9 +68,10 @@ func (h *ProductHandler) VerifyAuth(w http.ResponseWriter, r *http.Request) {
 func (h *ProductHandler) ListProducts(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	filter := repository.ProductFilter{
-		Category:    strings.TrimSpace(q.Get("category")),
-		StockStatus: strings.TrimSpace(q.Get("stockStatus")),
-		Search:      strings.TrimSpace(q.Get("search")),
+		Category:      strings.TrimSpace(q.Get("category")),
+		StockStatus:   strings.TrimSpace(q.Get("stockStatus")),
+		IncludePaused: strings.EqualFold(strings.TrimSpace(q.Get("includePaused")), "true"),
+		Search:        strings.TrimSpace(q.Get("search")),
 	}
 	if rawFeatured := strings.TrimSpace(q.Get("featured")); rawFeatured != "" {
 		parsed, err := strconv.ParseBool(rawFeatured)
@@ -101,6 +104,11 @@ func (h *ProductHandler) GetProduct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "failed to load product")
+		return
+	}
+	includePaused := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("includePaused")), "true")
+	if product.IsPaused && !includePaused {
+		writeError(w, http.StatusNotFound, "product not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, product)
@@ -162,6 +170,44 @@ func (h *ProductHandler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "failed to update product")
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (h *ProductHandler) SetHeroProduct(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeError(w, http.StatusBadRequest, "product id is required")
+		return
+	}
+
+	updated, err := h.repo.SetHero(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "product not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to set hero product")
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (h *ProductHandler) TogglePauseProduct(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeError(w, http.StatusBadRequest, "product id is required")
+		return
+	}
+
+	updated, err := h.repo.TogglePause(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "product not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to toggle pause")
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)

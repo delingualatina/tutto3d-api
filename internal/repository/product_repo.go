@@ -19,10 +19,11 @@ var (
 )
 
 type ProductFilter struct {
-	Category    string
-	StockStatus string
-	Featured    *bool
-	Search      string
+	Category      string
+	StockStatus   string
+	Featured      *bool
+	IncludePaused bool
+	Search        string
 }
 
 type ProductRepository interface {
@@ -31,6 +32,8 @@ type ProductRepository interface {
 	Create(ctx context.Context, p *models.Product) (*models.Product, error)
 	Update(ctx context.Context, id string, p *models.Product) (*models.Product, error)
 	Upsert(ctx context.Context, p *models.Product) (*models.Product, error)
+	SetHero(ctx context.Context, id string) (*models.Product, error)
+	TogglePause(ctx context.Context, id string) (*models.Product, error)
 	Delete(ctx context.Context, id string) error
 	Ping(ctx context.Context) error
 }
@@ -51,7 +54,7 @@ const productColumns = `
 	id, slug, name, tagline, description,
 	category, category_short, price, currency, installments_text,
 	image, gallery_images, dimensions, specs, finishes,
-	stock_status, stock_text, featured, rating, reviews_count,
+	stock_status, stock_text, featured, is_hero, is_paused, rating, reviews_count,
 	created_at, updated_at
 `
 
@@ -63,7 +66,7 @@ func scanProduct(row pgx.Row) (*models.Product, error) {
 		&p.ID, &p.Slug, &p.Name, &p.Tagline, &p.Description,
 		&p.Category, &p.CategoryShort, &p.Price, &p.Currency, &p.InstallmentsText,
 		&p.Image, &galleryRaw, &dimensionsRaw, &specsRaw, &finishesRaw,
-		&p.StockStatus, &p.StockText, &p.Featured, &p.Rating, &p.ReviewsCount,
+		&p.StockStatus, &p.StockText, &p.Featured, &p.IsHero, &p.IsPaused, &p.Rating, &p.ReviewsCount,
 		&p.CreatedAt, &p.UpdatedAt,
 	)
 	if err != nil {
@@ -142,6 +145,9 @@ func (r *PostgresProductRepo) List(ctx context.Context, filter ProductFilter) ([
 		args = append(args, *filter.Featured)
 		argIdx++
 	}
+	if !filter.IncludePaused {
+		conditions = append(conditions, "is_paused = FALSE")
+	}
 	if filter.Search != "" {
 		like := "%" + strings.TrimSpace(filter.Search) + "%"
 		conditions = append(conditions, fmt.Sprintf(
@@ -190,17 +196,26 @@ func (r *PostgresProductRepo) Create(ctx context.Context, p *models.Product) (*m
 		return nil, err
 	}
 
+	if p.IsPaused {
+		p.IsHero = false
+	}
+	if p.IsHero {
+		if _, err := r.pool.Exec(ctx, "UPDATE products SET is_hero = FALSE WHERE is_hero = TRUE"); err != nil {
+			return nil, err
+		}
+	}
+
 	query := `
 		INSERT INTO products (
 			id, slug, name, tagline, description,
 			category, category_short, price, currency, installments_text,
 			image, gallery_images, dimensions, specs, finishes,
-			stock_status, stock_text, featured, rating, reviews_count
+			stock_status, stock_text, featured, is_hero, is_paused, rating, reviews_count
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9, $10,
 			$11, $12, $13, $14, $15,
-			$16, $17, $18, $19, $20
+			$16, $17, $18, $19, $20, $21, $22
 		)
 		RETURNING ` + productColumns
 
@@ -208,7 +223,7 @@ func (r *PostgresProductRepo) Create(ctx context.Context, p *models.Product) (*m
 		p.ID, p.Slug, p.Name, p.Tagline, p.Description,
 		p.Category, p.CategoryShort, p.Price, p.Currency, p.InstallmentsText,
 		p.Image, galleryJSON, dimensionsJSON, specsJSON, finishesJSON,
-		p.StockStatus, p.StockText, p.Featured, p.Rating, p.ReviewsCount,
+		p.StockStatus, p.StockText, p.Featured, p.IsHero, p.IsPaused, p.Rating, p.ReviewsCount,
 	))
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -224,6 +239,15 @@ func (r *PostgresProductRepo) Update(ctx context.Context, id string, p *models.P
 	galleryJSON, dimensionsJSON, specsJSON, finishesJSON, err := marshalJSONFields(p)
 	if err != nil {
 		return nil, err
+	}
+
+	if p.IsPaused {
+		p.IsHero = false
+	}
+	if p.IsHero {
+		if _, err := r.pool.Exec(ctx, "UPDATE products SET is_hero = FALSE WHERE is_hero = TRUE AND id <> $1 AND slug <> $1", id); err != nil {
+			return nil, err
+		}
 	}
 
 	query := `
@@ -245,8 +269,10 @@ func (r *PostgresProductRepo) Update(ctx context.Context, id string, p *models.P
 			stock_status = $16,
 			stock_text = $17,
 			featured = $18,
-			rating = $19,
-			reviews_count = $20
+			is_hero = $19,
+			is_paused = $20,
+			rating = $21,
+			reviews_count = $22
 		WHERE id = $1 OR slug = $1
 		RETURNING ` + productColumns
 
@@ -254,7 +280,7 @@ func (r *PostgresProductRepo) Update(ctx context.Context, id string, p *models.P
 		id, p.Slug, p.Name, p.Tagline, p.Description,
 		p.Category, p.CategoryShort, p.Price, p.Currency, p.InstallmentsText,
 		p.Image, galleryJSON, dimensionsJSON, specsJSON, finishesJSON,
-		p.StockStatus, p.StockText, p.Featured, p.Rating, p.ReviewsCount,
+		p.StockStatus, p.StockText, p.Featured, p.IsHero, p.IsPaused, p.Rating, p.ReviewsCount,
 	))
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -264,6 +290,24 @@ func (r *PostgresProductRepo) Update(ctx context.Context, id string, p *models.P
 		return nil, err
 	}
 	return updated, nil
+}
+
+func (r *PostgresProductRepo) SetHero(ctx context.Context, id string) (*models.Product, error) {
+	if _, err := r.pool.Exec(ctx, "UPDATE products SET is_hero = FALSE WHERE is_hero = TRUE AND id <> $1 AND slug <> $1", id); err != nil {
+		return nil, err
+	}
+	query := `UPDATE products SET is_hero = TRUE, is_paused = FALSE WHERE id = $1 OR slug = $1 RETURNING ` + productColumns
+	return scanProduct(r.pool.QueryRow(ctx, query, id))
+}
+
+func (r *PostgresProductRepo) TogglePause(ctx context.Context, id string) (*models.Product, error) {
+	query := `
+		UPDATE products
+		SET is_paused = NOT is_paused,
+			is_hero = CASE WHEN NOT is_paused THEN FALSE ELSE is_hero END
+		WHERE id = $1 OR slug = $1
+		RETURNING ` + productColumns
+	return scanProduct(r.pool.QueryRow(ctx, query, id))
 }
 
 func (r *PostgresProductRepo) Upsert(ctx context.Context, p *models.Product) (*models.Product, error) {
